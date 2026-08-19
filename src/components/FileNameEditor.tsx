@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { Pencil } from "lucide-react";
 import { formatFileName, parseFileName } from "../utils/filename";
 
 type FileNameEditorProps = {
@@ -66,18 +65,15 @@ export function FileNameEditor({
 
   return (
     <div className="file-name-editor">
-      <span className="file-name-label" title={fullName}>
-        {filename}
-        <span className="file-name-ext">.{extension}</span>
-      </span>
       <button
         type="button"
-        className="file-name-edit-btn"
+        className="file-name-label"
         onClick={() => setEditing(true)}
-        aria-label="Rename file"
-        title="Rename file"
+        title={`${fullName} — click to rename`}
+        aria-label={`Rename ${fullName}`}
       >
-        <Pencil className="file-name-edit-icon" strokeWidth={1.75} />
+        {filename}
+        <span className="file-name-ext">.{extension}</span>
       </button>
     </div>
   );

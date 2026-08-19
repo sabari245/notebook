@@ -81,58 +81,53 @@
 .file-name-editor {
   display: flex;
   align-items: center;
-  gap: 0.35rem;
+  align-self: center;
   margin-left: auto;
   flex-shrink: 0;
   max-width: min(280px, 40vw);
+  height: 2rem;
 }
 
 .file-name-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 2rem;
   font-size: 0.85rem;
+  line-height: 1;
   color: var(--color-notebook-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
+  max-width: 100%;
+  padding: 0 0.45rem;
+  border-radius: 4px;
+}
+
+.file-name-label:hover {
+  background: rgba(255, 255, 255, 0.06);
 }
 
 .file-name-ext {
   color: var(--color-notebook-muted);
 }
 
-.file-name-edit-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.75rem;
-  height: 1.75rem;
-  border-radius: 4px;
-  opacity: 0.7;
-  flex-shrink: 0;
-}
-
-.file-name-edit-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
-  opacity: 1;
-}
-
-.file-name-edit-icon {
-  width: 0.9rem;
-  height: 0.9rem;
-}
-
 .file-name-editor-editing {
-  gap: 0;
+  height: 2rem;
 }
 
 .file-name-input {
   width: min(220px, 36vw);
-  padding: 0.25rem 0.45rem;
+  height: 2rem;
+  padding: 0 0.45rem;
   border: 1px solid #3a3d44;
   border-radius: 4px;
   background: rgba(0, 0, 0, 0.2);
   outline: none;
   font-size: 0.85rem;
+  line-height: 1;
+  box-sizing: border-box;
 }
 
 .file-name-input:focus {
