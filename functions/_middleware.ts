@@ -89,8 +89,11 @@ export async function onRequest(context: PagesContext): Promise<Response> {
 
   const upstream = await next();
   const contentType = upstream.headers.get("Content-Type") ?? "";
+  const isImmutableImage =
+    url.pathname.startsWith("/api/images/") && request.method === "GET";
   const isPrivateDoc =
-    url.pathname.startsWith("/api/") || contentType.includes("text/html");
+    !isImmutableImage &&
+    (url.pathname.startsWith("/api/") || contentType.includes("text/html"));
 
   if (!setCookieHeader && !isPrivateDoc) {
     return upstream;

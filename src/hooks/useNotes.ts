@@ -107,14 +107,30 @@ export function useNotes() {
   );
 
   const flushPendingSaves = useCallback(
-    (keepalive = false) => {
+    async (keepalive = false) => {
       const entries = Array.from(pendingNotesRef.current.values());
-      for (const note of entries) {
-        void persistNoteNow(note, { keepalive });
-      }
+      if (entries.length === 0) return;
+      await Promise.all(
+        entries.map(note => persistNoteNow(note, { keepalive })),
+      );
     },
     [persistNoteNow],
   );
+
+  const applyRestoredNote = useCallback((restored: Note) => {
+    const existingTimer = saveTimersRef.current.get(restored.id);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+      saveTimersRef.current.delete(restored.id);
+    }
+    pendingNotesRef.current.delete(restored.id);
+    setNotes(prev => {
+      const next = prev.map(n => (n.id === restored.id ? restored : n));
+      return next.sort((a, b) => b.updatedAt - a.updatedAt);
+    });
+    setActiveId(restored.id);
+    setSyncState("synced");
+  }, []);
 
   const syncFromServer = useCallback(
     async (isInitial: boolean) => {
@@ -342,5 +358,7 @@ export function useNotes() {
     searchQuery,
     setSearchQuery,
     syncState,
+    flushPendingSaves,
+    applyRestoredNote,
   };
 }

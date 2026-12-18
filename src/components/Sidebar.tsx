@@ -1,3 +1,4 @@
+import type { RefObject } from "react";
 import { Plus, Search, Trash2, X } from "lucide-react";
 import { groupNotesByDate } from "../utils/dateGroups";
 import {
@@ -17,6 +18,7 @@ type SidebarProps = {
   onSelect: (id: string) => void;
   onAdd: () => void;
   onDelete: (id: string) => void;
+  searchInputRef?: RefObject<HTMLInputElement | null>;
 };
 
 function formatNoteTimestamp(ts: number): string {
@@ -50,6 +52,7 @@ export function Sidebar({
   onSelect,
   onAdd,
   onDelete,
+  searchInputRef,
 }: SidebarProps) {
   const groups = groupNotesByDate(notes);
   const searching = searchQuery.trim().length > 0;
@@ -77,6 +80,7 @@ export function Sidebar({
         <div className="sidebar-search">
           <Search className="sidebar-search-icon" strokeWidth={1.75} />
           <input
+            ref={searchInputRef}
             type="search"
             placeholder="Search notes..."
             value={searchQuery}

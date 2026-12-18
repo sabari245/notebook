@@ -1,49 +1,36 @@
 import type { ReactNode } from "react";
 import {
   Check,
-  Columns2,
   Copy,
   Download,
-  Eye,
-  Hash,
-  PenLine,
+  History,
+  ImagePlus,
   Redo2,
-  SpellCheck,
+  Settings,
   Undo2,
-  ZoomIn,
-  ZoomOut,
 } from "lucide-react";
-
-export type ViewMode = "write" | "split" | "preview";
+import type { ShortcutMap } from "../utils/settings";
 
 type ToolbarProps = {
-  viewMode: ViewMode;
-  onViewModeChange: (mode: ViewMode) => void;
-  showLineNumbers: boolean;
-  onToggleLineNumbers: () => void;
-  onDownload: () => void;
-  onCopy: () => void;
-  copiedNote: boolean;
+  shortcuts: ShortcutMap;
   onUndo: () => void;
   onRedo: () => void;
-  onZoomIn: () => void;
-  onZoomOut: () => void;
-  spellCheck: boolean;
-  onToggleSpellCheck: () => void;
+  onInsertImage: () => void;
+  onCopy: () => void;
+  copiedNote: boolean;
+  onDownload: () => void;
+  onOpenHistory: () => void;
+  onOpenSettings: () => void;
 };
 
 function ToolButton({
   label,
   onClick,
   children,
-  active,
-  disabled,
 }: {
   label: string;
   onClick: () => void;
   children: ReactNode;
-  active?: boolean;
-  disabled?: boolean;
 }) {
   return (
     <button
@@ -51,8 +38,7 @@ function ToolButton({
       title={label}
       aria-label={label}
       onClick={onClick}
-      disabled={disabled}
-      className={`toolbar-btn ${active ? "toolbar-btn-active" : ""}`}
+      className="toolbar-btn"
     >
       {children}
     </button>
@@ -60,88 +46,30 @@ function ToolButton({
 }
 
 export function Toolbar({
-  viewMode,
-  onViewModeChange,
-  showLineNumbers,
-  onToggleLineNumbers,
-  onDownload,
-  onCopy,
-  copiedNote,
+  shortcuts,
   onUndo,
   onRedo,
-  onZoomIn,
-  onZoomOut,
-  spellCheck,
-  onToggleSpellCheck,
+  onInsertImage,
+  onCopy,
+  copiedNote,
+  onDownload,
+  onOpenHistory,
+  onOpenSettings,
 }: ToolbarProps) {
-  const isPreviewOnly = viewMode === "preview";
-
   return (
     <div className="toolbar">
-      <div className="view-mode-switch" role="tablist" aria-label="Editor view mode">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={viewMode === "write"}
-          className={`view-mode-btn ${viewMode === "write" ? "view-mode-btn-active" : ""}`}
-          onClick={() => onViewModeChange("write")}
-          title="Write mode"
-        >
-          <PenLine className="view-mode-icon" strokeWidth={1.75} />
-          <span>Write</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={viewMode === "split"}
-          className={`view-mode-btn view-mode-btn-split ${viewMode === "split" ? "view-mode-btn-active" : ""}`}
-          onClick={() => onViewModeChange("split")}
-          title="Split view (Write + Preview)"
-        >
-          <Columns2 className="view-mode-icon" strokeWidth={1.75} />
-          <span>Split</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={viewMode === "preview"}
-          className={`view-mode-btn ${viewMode === "preview" ? "view-mode-btn-active" : ""}`}
-          onClick={() => onViewModeChange("preview")}
-          title="Preview Markdown (Ctrl/Cmd+E)"
-        >
-          <Eye className="view-mode-icon" strokeWidth={1.75} />
-          <span>Preview</span>
-        </button>
-      </div>
-
-      <span className="toolbar-divider" />
+      <ToolButton label="Undo (Ctrl/Cmd+Z)" onClick={onUndo}>
+        <Undo2 className="toolbar-icon" strokeWidth={1.75} />
+      </ToolButton>
+      <ToolButton label="Redo (Ctrl/Cmd+Shift+Z)" onClick={onRedo}>
+        <Redo2 className="toolbar-icon" strokeWidth={1.75} />
+      </ToolButton>
 
       <ToolButton
-        label="Toggle line numbers"
-        onClick={onToggleLineNumbers}
-        active={showLineNumbers}
+        label={`Insert image (${shortcuts.insertImage})`}
+        onClick={onInsertImage}
       >
-        <Hash className="toolbar-icon" strokeWidth={1.75} />
-      </ToolButton>
-
-      {!isPreviewOnly && (
-        <>
-          <ToolButton label="Undo (Ctrl/Cmd+Z)" onClick={onUndo}>
-            <Undo2 className="toolbar-icon" strokeWidth={1.75} />
-          </ToolButton>
-          <ToolButton label="Redo (Ctrl/Cmd+Shift+Z)" onClick={onRedo}>
-            <Redo2 className="toolbar-icon" strokeWidth={1.75} />
-          </ToolButton>
-        </>
-      )}
-
-      <span className="toolbar-divider" />
-
-      <ToolButton label="Zoom out" onClick={onZoomOut}>
-        <ZoomOut className="toolbar-icon" strokeWidth={1.75} />
-      </ToolButton>
-      <ToolButton label="Zoom in" onClick={onZoomIn}>
-        <ZoomIn className="toolbar-icon" strokeWidth={1.75} />
+        <ImagePlus className="toolbar-icon" strokeWidth={1.75} />
       </ToolButton>
 
       <span className="toolbar-divider" />
@@ -156,15 +84,21 @@ export function Toolbar({
       <ToolButton label="Download note" onClick={onDownload}>
         <Download className="toolbar-icon" strokeWidth={1.75} />
       </ToolButton>
-      {!isPreviewOnly && (
-        <ToolButton
-          label="Spell check"
-          onClick={onToggleSpellCheck}
-          active={spellCheck}
-        >
-          <SpellCheck className="toolbar-icon" strokeWidth={1.75} />
-        </ToolButton>
-      )}
+
+      <span className="toolbar-divider" />
+
+      <ToolButton
+        label={`Version history (${shortcuts.openHistory})`}
+        onClick={onOpenHistory}
+      >
+        <History className="toolbar-icon" strokeWidth={1.75} />
+      </ToolButton>
+      <ToolButton
+        label={`Settings (${shortcuts.openSettings})`}
+        onClick={onOpenSettings}
+      >
+        <Settings className="toolbar-icon" strokeWidth={1.75} />
+      </ToolButton>
     </div>
   );
 }

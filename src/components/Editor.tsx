@@ -24,18 +24,30 @@ import {
 import {
   HighlightStyle,
   bracketMatching,
+  indentUnit,
   syntaxHighlighting,
 } from "@codemirror/language";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { search, searchKeymap } from "@codemirror/search";
 import { tags } from "@lezer/highlight";
+import {
+  liveMarkdownConfigFacet,
+  liveMarkdownExtension,
+} from "../editor/liveMarkdown";
+import type { ImageContextTarget } from "./ImageContextMenu";
+import { uploadImageBlob } from "../utils/images";
 import { countChars, countWords } from "../utils/textStats";
 
 export type EditorHandle = {
   undo: () => void;
   redo: () => void;
   getSelectedOrAllText: () => string;
-  insertText: (text: string) => void;
+  insertText: (text: string, cursorOffset?: number) => void;
+  insertTableTemplate: () => void;
+  insertCodeBlockTemplate: () => void;
+  insertUploadedImage: (blob: Blob, filename?: string) => Promise<void>;
+  replaceRangeWithText: (from: number, to: number, text: string) => void;
+  focusPosition: (pos: number) => void;
   focus: () => void;
 };
 
@@ -45,6 +57,15 @@ type EditorProps = {
   fontSize: number;
   spellCheck: boolean;
   showLineNumbers: boolean;
+  showRuledLines: boolean;
+  liveMarkdown: boolean;
+  codeLineNumbers: boolean;
+  wordWrap: boolean;
+  tabSize: 2 | 4;
+  noteTitle: string;
+  onOpenImageLightbox: (imageFrom: number) => void;
+  onImageContextMenu: (target: ImageContextTarget) => void;
+  onNotify?: (message: string) => void;
   onCursorChange: (line: number, column: number, chars: number, words: number) => void;
   noteId: string;
 };
@@ -91,12 +112,8 @@ const notebookBaseTheme = EditorView.theme(
     },
     ".cm-content": {
       minHeight: "100%",
-      padding: "0 1.5rem 4rem 1.25rem",
+      padding: "0.35rem 1.75rem 6rem 1.35rem",
       caretColor: "var(--color-notebook-accent)",
-      backgroundImage:
-        "repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--editor-line-height) - 1px), var(--color-notebook-line) calc(var(--editor-line-height) - 1px), var(--color-notebook-line) var(--editor-line-height))",
-      backgroundSize: "100% var(--editor-line-height)",
-      backgroundPosition: "0 0",
     },
     ".cm-line": {
       padding: "0",
@@ -117,7 +134,7 @@ const notebookBaseTheme = EditorView.theme(
       lineHeight: "var(--editor-line-height)",
     },
     ".cm-activeLine": {
-      backgroundColor: "rgba(255, 255, 255, 0.028)",
+      backgroundColor: "rgba(255, 255, 255, 0.024)",
     },
     ".cm-activeLineGutter": {
       backgroundColor: "rgba(196, 120, 74, 0.1)",
@@ -156,6 +173,15 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     fontSize,
     spellCheck,
     showLineNumbers,
+    showRuledLines,
+    liveMarkdown,
+    codeLineNumbers,
+    wordWrap,
+    tabSize,
+    noteTitle,
+    onOpenImageLightbox,
+    onImageContextMenu,
+    onNotify,
     onCursorChange,
     noteId,
   },
@@ -165,13 +191,22 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
   const viewRef = useRef<EditorView | null>(null);
   const lineNumCompRef = useRef(new Compartment());
   const spellCompRef = useRef(new Compartment());
+  const liveCompRef = useRef(new Compartment());
+  const wrapCompRef = useRef(new Compartment());
+  const tabCompRef = useRef(new Compartment());
   const onChangeRef = useRef(onChange);
   const onCursorChangeRef = useRef(onCursorChange);
+  const onOpenImageLightboxRef = useRef(onOpenImageLightbox);
+  const onImageContextMenuRef = useRef(onImageContextMenu);
+  const onNotifyRef = useRef(onNotify);
   const suppressChangeRef = useRef(false);
   const activeNoteIdRef = useRef(noteId);
 
   onChangeRef.current = onChange;
   onCursorChangeRef.current = onCursorChange;
+  onOpenImageLightboxRef.current = onOpenImageLightbox;
+  onImageContextMenuRef.current = onImageContextMenu;
+  onNotifyRef.current = onNotify;
 
   const emitStats = (state: EditorState) => {
     const doc = state.doc;
@@ -186,21 +221,122 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     );
   };
 
-  const buildExtensions = (withLineNumbers: boolean, withSpellCheck: boolean) => [
+  const uploadAndInsertAt = async (
+    blob: Blob,
+    filename?: string,
+    insertAt?: number,
+  ) => {
+    const view = viewRef.current;
+    if (!view) return;
+    const pos = insertAt ?? view.state.selection.main.from;
+    const to = insertAt ?? view.state.selection.main.to;
+    const line = view.state.doc.lineAt(pos);
+    const prefix = line.text.trim().length > 0 && pos === line.to ? "\n\n" : "";
+    const placeholderToken = `![Uploading image…](upload-${Date.now()}-${Math.random().toString(36).slice(2, 6)})`;
+    const insertedText = `${prefix}${placeholderToken}\n`;
+
+    view.dispatch({
+      changes: { from: pos, to, insert: insertedText },
+      selection: { anchor: pos + insertedText.length },
+      scrollIntoView: true,
+    });
+
+    try {
+      const uploaded = await uploadImageBlob(blob, filename);
+      const latestView = viewRef.current;
+      if (!latestView) return;
+      const docText = latestView.state.doc.toString();
+      const idx = docText.indexOf(placeholderToken);
+      const md = `![${uploaded.alt}](${uploaded.url})`;
+      if (idx !== -1) {
+        latestView.dispatch({
+          changes: {
+            from: idx,
+            to: idx + placeholderToken.length,
+            insert: md,
+          },
+          selection: { anchor: Math.min(latestView.state.doc.length, idx + md.length + 1) },
+        });
+      }
+    } catch (err) {
+      const latestView = viewRef.current;
+      if (latestView) {
+        const docText = latestView.state.doc.toString();
+        const idx = docText.indexOf(placeholderToken);
+        if (idx !== -1) {
+          latestView.dispatch({
+            changes: { from: idx, to: idx + placeholderToken.length, insert: "" },
+          });
+        }
+      }
+      if ((err as Error)?.message !== "unauthorized") {
+        onNotifyRef.current?.("Could not upload image. Try a smaller PNG/JPEG/WebP.");
+      }
+    }
+  };
+
+  const buildExtensions = () => [
     history(),
     bracketMatching(),
     search({ top: true }),
-    EditorView.lineWrapping,
     highlightActiveLine(),
     highlightActiveLineGutter(),
     markdown({ base: markdownLanguage }),
     syntaxHighlighting(notebookHighlightStyle),
     notebookBaseTheme,
-    placeholder("Start writing… Use # for title, ``` for code, or | tables |"),
-    lineNumCompRef.current.of(withLineNumbers ? lineNumbers() : []),
+    liveMarkdownExtension(),
+    EditorView.domEventHandlers({
+      paste(event) {
+        const items = event.clipboardData?.items;
+        if (!items) return false;
+        for (const item of Array.from(items)) {
+          if (item.type.startsWith("image/")) {
+            const file = item.getAsFile();
+            if (file) {
+              event.preventDefault();
+              void uploadAndInsertAt(file, file.name || "pasted-image");
+              return true;
+            }
+          }
+        }
+        return false;
+      },
+      drop(event, view) {
+        const files = event.dataTransfer?.files;
+        if (!files || files.length === 0) return false;
+        const imageFiles = Array.from(files).filter(f =>
+          f.type.startsWith("image/"),
+        );
+        if (imageFiles.length === 0) return false;
+        event.preventDefault();
+        const dropPos =
+          view.posAtCoords({ x: event.clientX, y: event.clientY }) ??
+          view.state.selection.main.from;
+        for (const imgFile of imageFiles) {
+          void uploadAndInsertAt(imgFile, imgFile.name, dropPos);
+        }
+        return true;
+      },
+    }),
+    placeholder("Start writing… First line becomes the title. Supports Markdown, tables, ```code```, and pasted images."),
+    liveCompRef.current.of(
+      liveMarkdownConfigFacet.of({
+        enabled: liveMarkdown,
+        codeLineNumbers,
+        noteTitle,
+        onOpenImageLightbox: from => onOpenImageLightboxRef.current(from),
+        onImageContextMenu: target => onImageContextMenuRef.current(target),
+      }),
+    ),
+    lineNumCompRef.current.of(showLineNumbers ? lineNumbers() : []),
+    wrapCompRef.current.of(wordWrap ? EditorView.lineWrapping : []),
+    tabCompRef.current.of([
+      EditorState.tabSize.of(tabSize),
+      indentUnit.of(" ".repeat(tabSize)),
+    ]),
     spellCompRef.current.of(
       EditorView.contentAttributes.of({
-        spellcheck: withSpellCheck ? "true" : "false",
+        spellcheck: spellCheck ? "true" : "false",
         "aria-label": "Note editor",
       }),
     ),
@@ -222,7 +358,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 
     const state = EditorState.create({
       doc: content,
-      extensions: buildExtensions(showLineNumbers, spellCheck),
+      extensions: buildExtensions(),
     });
 
     const view = new EditorView({
@@ -249,14 +385,15 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     activeNoteIdRef.current = noteId;
     const nextState = EditorState.create({
       doc: content,
-      extensions: buildExtensions(showLineNumbers, spellCheck),
+      extensions: buildExtensions(),
     });
     view.setState(nextState);
     emitStats(view.state);
     view.focus();
-  }, [noteId, content, showLineNumbers, spellCheck]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noteId]);
 
-  // Sync external content updates (e.g., task toggle in Preview or remote sync)
+  // Sync external content updates (remote sync or restored version)
   useEffect(() => {
     const view = viewRef.current;
     if (!view || activeNoteIdRef.current !== noteId) return;
@@ -274,7 +411,22 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     emitStats(view.state);
   }, [content, noteId]);
 
-  // Reconfigure line numbers dynamically
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: liveCompRef.current.reconfigure(
+        liveMarkdownConfigFacet.of({
+          enabled: liveMarkdown,
+          codeLineNumbers,
+          noteTitle,
+          onOpenImageLightbox: from => onOpenImageLightboxRef.current(from),
+          onImageContextMenu: target => onImageContextMenuRef.current(target),
+        }),
+      ),
+    });
+  }, [liveMarkdown, codeLineNumbers, noteTitle]);
+
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
@@ -285,7 +437,27 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     });
   }, [showLineNumbers]);
 
-  // Reconfigure spellcheck dynamically
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: wrapCompRef.current.reconfigure(
+        wordWrap ? EditorView.lineWrapping : [],
+      ),
+    });
+  }, [wordWrap]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: tabCompRef.current.reconfigure([
+        EditorState.tabSize.of(tabSize),
+        indentUnit.of(" ".repeat(tabSize)),
+      ]),
+    });
+  }, [tabSize]);
+
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
@@ -298,6 +470,19 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
       ),
     });
   }, [spellCheck]);
+
+  const insertSnippet = (text: string, cursorOffset?: number) => {
+    const view = viewRef.current;
+    if (!view) return;
+    const { from, to } = view.state.selection.main;
+    const anchor = from + (cursorOffset ?? text.length);
+    view.dispatch({
+      changes: { from, to, insert: text },
+      selection: { anchor },
+      scrollIntoView: true,
+    });
+    view.focus();
+  };
 
   useImperativeHandle(ref, () => ({
     undo: () => {
@@ -315,13 +500,43 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
       if (from !== to) return view.state.sliceDoc(from, to);
       return view.state.doc.toString();
     },
-    insertText: (text: string) => {
+    insertText: insertSnippet,
+    insertTableTemplate: () => {
       const view = viewRef.current;
       if (!view) return;
-      const { from, to } = view.state.selection.main;
+      const line = view.state.doc.lineAt(view.state.selection.main.from);
+      const prefix = line.text.trim().length > 0 ? "\n\n" : "";
+      const template = `${prefix}| Column 1 | Column 2 | Column 3 |\n| --- | --- | --- |\n| Value 1 | Value 2 | Value 3 |\n| Value 4 | Value 5 | Value 6 |\n`;
+      insertSnippet(template, prefix.length + 2);
+    },
+    insertCodeBlockTemplate: () => {
+      const view = viewRef.current;
+      if (!view) return;
+      const line = view.state.doc.lineAt(view.state.selection.main.from);
+      const prefix = line.text.trim().length > 0 ? "\n\n" : "";
+      const template = `${prefix}\`\`\`ts\n\n\`\`\`\n`;
+      insertSnippet(template, prefix.length + 3);
+    },
+    insertUploadedImage: async (blob: Blob, filename?: string) => {
+      await uploadAndInsertAt(blob, filename);
+    },
+    replaceRangeWithText: (from: number, to: number, text: string) => {
+      const view = viewRef.current;
+      if (!view) return;
+      const len = view.state.doc.length;
+      const safeFrom = Math.max(0, Math.min(from, len));
+      const safeTo = Math.max(safeFrom, Math.min(to, len));
       view.dispatch({
-        changes: { from, to, insert: text },
-        selection: { anchor: from + text.length },
+        changes: { from: safeFrom, to: safeTo, insert: text },
+      });
+    },
+    focusPosition: (pos: number) => {
+      const view = viewRef.current;
+      if (!view) return;
+      const safePos = Math.max(0, Math.min(pos, view.state.doc.length));
+      view.dispatch({
+        selection: { anchor: safePos },
+        scrollIntoView: true,
       });
       view.focus();
     },
@@ -330,11 +545,11 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     },
   }));
 
-  const lineHeight = Math.round(fontSize * 1.65);
+  const lineHeight = Math.round(fontSize * 1.68);
 
   return (
     <div
-      className={`editor-wrapper ${showLineNumbers ? "editor-has-gutter" : "editor-no-gutter"}`}
+      className={`editor-wrapper ${showLineNumbers ? "editor-has-gutter" : "editor-no-gutter"} ${showRuledLines ? "editor-ruled" : "editor-unruled"}`}
       style={
         {
           "--editor-font-size": `${fontSize}px`,

@@ -6,7 +6,8 @@ type StatusBarProps = {
   chars: number;
   words: number;
   syncState: SyncState;
-  onLogout: () => void;
+  liveMarkdown: boolean;
+  onToggleLiveMarkdown: () => void;
 };
 
 const SYNC_LABELS: Record<SyncState, string> = {
@@ -22,14 +23,26 @@ export function StatusBar({
   chars,
   words,
   syncState,
-  onLogout,
+  liveMarkdown,
+  onToggleLiveMarkdown,
 }: StatusBarProps) {
   return (
     <footer className="status-bar">
       <span>
-        Line {line}, Column {column}
+        Ln {line}, Col {column}
       </span>
       <div className="status-bar-right">
+        <button
+          type="button"
+          className="status-mode-btn"
+          onClick={onToggleLiveMarkdown}
+          title="Toggle live Markdown rendering"
+        >
+          {liveMarkdown ? "Live MD" : "Raw MD"}
+        </button>
+        <span className="status-sep" aria-hidden="true">
+          ·
+        </span>
         <span className={`status-sync status-sync-${syncState}`}>
           {SYNC_LABELS[syncState]}
         </span>
@@ -37,18 +50,8 @@ export function StatusBar({
           ·
         </span>
         <span>
-          Chars {chars}, Words {words}
+          {chars} chars, {words} words
         </span>
-        <span className="status-sep" aria-hidden="true">
-          ·
-        </span>
-        <button
-          type="button"
-          className="status-logout-btn"
-          onClick={onLogout}
-        >
-          Sign out
-        </button>
       </div>
     </footer>
   );

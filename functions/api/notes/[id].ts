@@ -1,24 +1,31 @@
 import type { NoteRow, PagesContext } from "../../_lib/types";
+import {
+  AUTO_VERSION_CHAR_DELTA,
+  AUTO_VERSION_INTERVAL_MS,
+  getLatestVersion,
+  insertVersionSnapshot,
+  isSameSnapshot,
+} from "../../_lib/versions";
 
 function sanitizeFilename(raw: unknown): string {
   if (typeof raw !== "string") return "Untitled note";
   return (
     raw
       .trim()
-      .replace(/\.txt$/i, "")
+      .replace(/\.(md|txt)$/i, "")
       .replace(/[<>:"/\\|?*]/g, "")
       .slice(0, 100) || "Untitled note"
   );
 }
 
 function sanitizeExtension(raw: unknown): string {
-  if (typeof raw !== "string") return "txt";
+  if (typeof raw !== "string") return "md";
   const clean = raw
     .trim()
     .replace(/^\.+/, "")
     .replace(/[^a-zA-Z0-9]/g, "")
     .slice(0, 10);
-  return clean || "txt";
+  return clean || "md";
 }
 
 export async function onRequestPut(
@@ -47,6 +54,7 @@ export async function onRequestPut(
   const filename = sanitizeFilename(body.filename);
   const extension = sanitizeExtension(body.extension);
   const content = typeof body.content === "string" ? body.content : "";
+  const forceSnapshot = body.snapshot === true;
   const createdAt =
     typeof body.createdAt === "number" && Number.isFinite(body.createdAt)
       ? Math.trunc(body.createdAt)
@@ -55,6 +63,14 @@ export async function onRequestPut(
     typeof body.updatedAt === "number" && Number.isFinite(body.updatedAt)
       ? Math.trunc(body.updatedAt)
       : now;
+
+  const existing = await env.DB.prepare(
+    `SELECT id, filename, extension, content, createdAt, updatedAt, revision, deleted
+     FROM notes
+     WHERE id = ?`,
+  )
+    .bind(id)
+    .first<NoteRow>();
 
   await env.DB.prepare(
     `INSERT INTO notes (id, filename, extension, content, createdAt, updatedAt, revision, deleted)
@@ -77,6 +93,46 @@ export async function onRequestPut(
   )
     .bind(id)
     .first<Omit<NoteRow, "deleted">>();
+
+  if (saved) {
+    const latestVersion = await getLatestVersion(env.DB, id);
+
+    // If an existing note has never been snapshotted yet and just changed, preserve its pre-edit state first
+    if (
+      existing &&
+      !latestVersion &&
+      !isSameSnapshot(existing, saved) &&
+      existing.content.trim().length > 0
+    ) {
+      await insertVersionSnapshot(env.DB, existing, existing.updatedAt);
+    }
+
+    const latestAfterPre =
+      latestVersion ?? (existing ? await getLatestVersion(env.DB, id) : null);
+
+    const hasMeaningfulContent =
+      saved.content.trim().length > 0 || saved.filename !== "Untitled note";
+
+    if (hasMeaningfulContent) {
+      const differsFromLatest =
+        !latestAfterPre || !isSameSnapshot(latestAfterPre, saved);
+      const elapsed = latestAfterPre ? now - latestAfterPre.created_at : Infinity;
+      const charDelta = latestAfterPre
+        ? Math.abs(saved.content.length - latestAfterPre.content.length)
+        : Infinity;
+
+      const shouldSnapshot =
+        differsFromLatest &&
+        (forceSnapshot ||
+          !latestAfterPre ||
+          elapsed >= AUTO_VERSION_INTERVAL_MS ||
+          charDelta >= AUTO_VERSION_CHAR_DELTA);
+
+      if (shouldSnapshot) {
+        await insertVersionSnapshot(env.DB, saved, now);
+      }
+    }
+  }
 
   return new Response(JSON.stringify({ note: saved }), {
     status: 200,
