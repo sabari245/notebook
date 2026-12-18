@@ -112,7 +112,7 @@ const notebookBaseTheme = EditorView.theme(
     },
     ".cm-content": {
       minHeight: "100%",
-      padding: "0.35rem 1.75rem 6rem 1.35rem",
+      padding: "0 1.75rem 6rem 1.35rem",
       caretColor: "var(--color-notebook-accent)",
     },
     ".cm-line": {

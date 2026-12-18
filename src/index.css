@@ -4,7 +4,7 @@
   --color-notebook-bg: #2c2e33;
   --color-notebook-surface: #23252a;
   --color-notebook-elevated: #27292f;
-  --color-notebook-line: #3b3e46;
+  --color-notebook-line: #3f424a;
   --color-notebook-border: #35383f;
   --color-notebook-margin: #a6613a;
   --color-notebook-text: #e8e6e3;
@@ -536,8 +536,32 @@
   padding-left: 68px !important;
 }
 
-/* Per-line ruled paper: stays pixel-aligned even after tables, code blocks, and headings */
-.editor-ruled .cm-line {
+/* Full-page ruled paper across empty space + pixel-aligned per-line rules on prose */
+.editor-wrapper .cm-gutters {
+  min-height: 100%;
+  align-self: stretch;
+}
+
+.editor-wrapper .cm-content {
+  min-height: 100%;
+  align-self: stretch;
+}
+
+.editor-ruled .cm-scroller {
+  background-color: var(--color-notebook-bg);
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(var(--editor-line-height) - 1px),
+    var(--color-notebook-line) calc(var(--editor-line-height) - 1px),
+    var(--color-notebook-line) var(--editor-line-height)
+  );
+  background-size: 100% var(--editor-line-height);
+  background-position: 0 0;
+  background-attachment: local;
+}
+
+.editor-ruled .cm-content {
   background-image: repeating-linear-gradient(
     to bottom,
     transparent 0,
@@ -549,8 +573,30 @@
   background-position: 0 0;
 }
 
-.editor-ruled .cm-line.cm-live-h,
+.editor-ruled .cm-line {
+  background-color: var(--color-notebook-bg);
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(var(--editor-line-height) - 1px),
+    var(--color-notebook-line) calc(var(--editor-line-height) - 1px),
+    var(--color-notebook-line) var(--editor-line-height)
+  );
+  background-size: 100% var(--editor-line-height);
+  background-position: 0 0;
+}
+
+.editor-ruled .cm-line.cm-activeLine {
+  background-color: #30333a;
+}
+
+.editor-ruled .cm-line.cm-live-h {
+  background-color: var(--color-notebook-bg);
+  background-image: none;
+}
+
 .editor-ruled .cm-line.cm-live-raw-block {
+  background-color: #25272d;
   background-image: none;
 }
 
@@ -663,9 +709,11 @@
   margin: 0;
 }
 
-/* Block widgets (Tables & Code Blocks) sit cleanly without rulings */
+/* Block widgets (Tables, Code Blocks & Images) mask rulings cleanly */
 .cm-live-block-wrap {
-  margin: 0.65rem 0;
+  padding: 0.65rem 0;
+  margin: 0;
+  background-color: var(--color-notebook-bg);
   position: relative;
   z-index: 2;
   font-family: "Inter", "Segoe UI", system-ui, sans-serif;
