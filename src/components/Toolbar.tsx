@@ -1,9 +1,12 @@
 import type { ReactNode } from "react";
 import {
-  ClipboardPaste,
+  Check,
+  Columns2,
   Copy,
   Download,
-  Plus,
+  Eye,
+  Hash,
+  PenLine,
   Redo2,
   SpellCheck,
   Undo2,
@@ -11,11 +14,16 @@ import {
   ZoomOut,
 } from "lucide-react";
 
+export type ViewMode = "write" | "split" | "preview";
+
 type ToolbarProps = {
-  onNewNote: () => void;
+  viewMode: ViewMode;
+  onViewModeChange: (mode: ViewMode) => void;
+  showLineNumbers: boolean;
+  onToggleLineNumbers: () => void;
   onDownload: () => void;
   onCopy: () => void;
-  onPaste: () => void;
+  copiedNote: boolean;
   onUndo: () => void;
   onRedo: () => void;
   onZoomIn: () => void;
@@ -29,11 +37,13 @@ function ToolButton({
   onClick,
   children,
   active,
+  disabled,
 }: {
   label: string;
   onClick: () => void;
   children: ReactNode;
   active?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <button
@@ -41,6 +51,7 @@ function ToolButton({
       title={label}
       aria-label={label}
       onClick={onClick}
+      disabled={disabled}
       className={`toolbar-btn ${active ? "toolbar-btn-active" : ""}`}
     >
       {children}
@@ -49,10 +60,13 @@ function ToolButton({
 }
 
 export function Toolbar({
-  onNewNote,
+  viewMode,
+  onViewModeChange,
+  showLineNumbers,
+  onToggleLineNumbers,
   onDownload,
   onCopy,
-  onPaste,
+  copiedNote,
   onUndo,
   onRedo,
   onZoomIn,
@@ -60,43 +74,97 @@ export function Toolbar({
   spellCheck,
   onToggleSpellCheck,
 }: ToolbarProps) {
+  const isPreviewOnly = viewMode === "preview";
+
   return (
     <div className="toolbar">
-      <ToolButton label="New note" onClick={onNewNote}>
-        <Plus className="toolbar-icon" strokeWidth={1.75} />
-      </ToolButton>
+      <div className="view-mode-switch" role="tablist" aria-label="Editor view mode">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={viewMode === "write"}
+          className={`view-mode-btn ${viewMode === "write" ? "view-mode-btn-active" : ""}`}
+          onClick={() => onViewModeChange("write")}
+          title="Write mode"
+        >
+          <PenLine className="view-mode-icon" strokeWidth={1.75} />
+          <span>Write</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={viewMode === "split"}
+          className={`view-mode-btn view-mode-btn-split ${viewMode === "split" ? "view-mode-btn-active" : ""}`}
+          onClick={() => onViewModeChange("split")}
+          title="Split view (Write + Preview)"
+        >
+          <Columns2 className="view-mode-icon" strokeWidth={1.75} />
+          <span>Split</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={viewMode === "preview"}
+          className={`view-mode-btn ${viewMode === "preview" ? "view-mode-btn-active" : ""}`}
+          onClick={() => onViewModeChange("preview")}
+          title="Preview Markdown (Ctrl/Cmd+E)"
+        >
+          <Eye className="view-mode-icon" strokeWidth={1.75} />
+          <span>Preview</span>
+        </button>
+      </div>
+
       <span className="toolbar-divider" />
-      <ToolButton label="Download" onClick={onDownload}>
-        <Download className="toolbar-icon" strokeWidth={1.75} />
+
+      <ToolButton
+        label="Toggle line numbers"
+        onClick={onToggleLineNumbers}
+        active={showLineNumbers}
+      >
+        <Hash className="toolbar-icon" strokeWidth={1.75} />
       </ToolButton>
-      <ToolButton label="Copy" onClick={onCopy}>
-        <Copy className="toolbar-icon" strokeWidth={1.75} />
-      </ToolButton>
-      <ToolButton label="Paste" onClick={onPaste}>
-        <ClipboardPaste className="toolbar-icon" strokeWidth={1.75} />
-      </ToolButton>
+
+      {!isPreviewOnly && (
+        <>
+          <ToolButton label="Undo (Ctrl/Cmd+Z)" onClick={onUndo}>
+            <Undo2 className="toolbar-icon" strokeWidth={1.75} />
+          </ToolButton>
+          <ToolButton label="Redo (Ctrl/Cmd+Shift+Z)" onClick={onRedo}>
+            <Redo2 className="toolbar-icon" strokeWidth={1.75} />
+          </ToolButton>
+        </>
+      )}
+
       <span className="toolbar-divider" />
-      <ToolButton label="Undo" onClick={onUndo}>
-        <Undo2 className="toolbar-icon" strokeWidth={1.75} />
-      </ToolButton>
-      <ToolButton label="Redo" onClick={onRedo}>
-        <Redo2 className="toolbar-icon" strokeWidth={1.75} />
-      </ToolButton>
-      <span className="toolbar-divider" />
-      <ToolButton label="Zoom in" onClick={onZoomIn}>
-        <ZoomIn className="toolbar-icon" strokeWidth={1.75} />
-      </ToolButton>
+
       <ToolButton label="Zoom out" onClick={onZoomOut}>
         <ZoomOut className="toolbar-icon" strokeWidth={1.75} />
       </ToolButton>
-      <span className="toolbar-divider" />
-      <ToolButton
-        label="Spell check"
-        onClick={onToggleSpellCheck}
-        active={spellCheck}
-      >
-        <SpellCheck className="toolbar-icon" strokeWidth={1.75} />
+      <ToolButton label="Zoom in" onClick={onZoomIn}>
+        <ZoomIn className="toolbar-icon" strokeWidth={1.75} />
       </ToolButton>
+
+      <span className="toolbar-divider" />
+
+      <ToolButton label={copiedNote ? "Copied!" : "Copy note"} onClick={onCopy}>
+        {copiedNote ? (
+          <Check className="toolbar-icon toolbar-icon-ok" strokeWidth={2} />
+        ) : (
+          <Copy className="toolbar-icon" strokeWidth={1.75} />
+        )}
+      </ToolButton>
+      <ToolButton label="Download note" onClick={onDownload}>
+        <Download className="toolbar-icon" strokeWidth={1.75} />
+      </ToolButton>
+      {!isPreviewOnly && (
+        <ToolButton
+          label="Spell check"
+          onClick={onToggleSpellCheck}
+          active={spellCheck}
+        >
+          <SpellCheck className="toolbar-icon" strokeWidth={1.75} />
+        </ToolButton>
+      )}
     </div>
   );
 }

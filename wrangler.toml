@@ -1,0 +1,14 @@
+name = "notebook"
+compatibility_date = "2026-10-01"
+pages_build_output_dir = "dist"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "notebook-notes"
+database_id = "04641bd1-3c38-4eba-befa-49a422d23630"
+migrations_dir = "migrations"
+
+[vars]
+ACCESS_AUD = "eb728a3a8f8bb3fc54b807539f69bb3367c8d1ce2cf758eeaa18a523c35efe79"
+ACCESS_ISSUER = "https://sabari245-vorden.cloudflareaccess.com"
+ALLOWED_EMAIL = "sabari.h.dev@gmail.com"

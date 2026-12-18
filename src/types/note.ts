@@ -5,7 +5,10 @@ export interface Note {
   content: string;
   createdAt: number;
   updatedAt: number;
+  revision?: number;
 }
+
+export type SyncState = "loading" | "synced" | "saving" | "offline";
 
 export type DateGroupLabel =
   | "Today"

@@ -1,5 +1,10 @@
 import type { Note } from "../types/note";
-import { noteFilename, sanitizeExtension, sanitizeFilename } from "./filename";
+import {
+  DEFAULT_NOTE_TITLE,
+  noteFilename,
+  sanitizeExtension,
+  sanitizeFilename,
+} from "./filename";
 
 const STORAGE_KEY = "notepad-notes";
 const ACTIVE_KEY = "notepad-active-id";
@@ -12,10 +17,11 @@ function normalizeNote(
     filename: note.filename?.trim()
       ? sanitizeFilename(note.filename)
       : noteFilename({ content: note.content }),
-    extension: note.extension ? sanitizeExtension(note.extension) : "txt",
+    extension: note.extension ? sanitizeExtension(note.extension) : "md",
     content: note.content,
     createdAt: note.createdAt,
     updatedAt: note.updatedAt,
+    revision: note.revision,
   };
 }
 
@@ -33,6 +39,7 @@ export function loadNotes(): Note[] {
         content: n.content ?? "",
         createdAt: n.createdAt ?? Date.now(),
         updatedAt: n.updatedAt ?? Date.now(),
+        revision: n.revision,
       }),
     );
   } catch {
@@ -56,8 +63,8 @@ export function createNote(): Note {
   const now = Date.now();
   return {
     id: crypto.randomUUID(),
-    filename: "Untitled note",
-    extension: "txt",
+    filename: DEFAULT_NOTE_TITLE,
+    extension: "md",
     content: "",
     createdAt: now,
     updatedAt: now,

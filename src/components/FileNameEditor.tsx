@@ -1,25 +1,22 @@
 import { useEffect, useRef, useState } from "react";
-import { formatFileName, parseFileName } from "../utils/filename";
+import { DEFAULT_NOTE_TITLE, parseFileName } from "../utils/filename";
 
 type FileNameEditorProps = {
   filename: string;
   extension: string;
+  isAutoTitled: boolean;
   onRename: (filename: string, extension: string) => void;
 };
 
 export function FileNameEditor({
   filename,
   extension,
+  isAutoTitled,
   onRename,
 }: FileNameEditorProps) {
-  const fullName = formatFileName(filename, extension);
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(fullName);
+  const [draft, setDraft] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (!editing) setDraft(fullName);
-  }, [fullName, editing]);
 
   useEffect(() => {
     if (editing) {
@@ -28,14 +25,23 @@ export function FileNameEditor({
     }
   }, [editing]);
 
+  const startEditing = () => {
+    setDraft(filename === DEFAULT_NOTE_TITLE ? "" : filename);
+    setEditing(true);
+  };
+
   const commit = () => {
-    const parsed = parseFileName(draft);
-    onRename(parsed.filename, parsed.extension);
+    const trimmed = draft.trim();
+    if (!trimmed) {
+      onRename("", extension);
+    } else {
+      const parsed = parseFileName(trimmed, extension);
+      onRename(parsed.filename, parsed.extension);
+    }
     setEditing(false);
   };
 
   const cancel = () => {
-    setDraft(fullName);
     setEditing(false);
   };
 
@@ -44,8 +50,10 @@ export function FileNameEditor({
       <div className="file-name-editor file-name-editor-editing">
         <input
           ref={inputRef}
+          type="text"
           className="file-name-input"
           value={draft}
+          placeholder="Auto from first line…"
           onChange={e => setDraft(e.target.value)}
           onBlur={commit}
           onKeyDown={e => {
@@ -57,7 +65,7 @@ export function FileNameEditor({
               cancel();
             }
           }}
-          aria-label="File name"
+          aria-label="Note title"
         />
       </div>
     );
@@ -68,12 +76,17 @@ export function FileNameEditor({
       <button
         type="button"
         className="file-name-label"
-        onClick={() => setEditing(true)}
-        title={`${fullName} — click to rename`}
-        aria-label={`Rename ${fullName}`}
+        onClick={startEditing}
+        title={
+          isAutoTitled
+            ? "Auto-titled from first line (click to set custom name)"
+            : "Click to rename (clear to auto-title from first line)"
+        }
       >
-        {filename}
-        <span className="file-name-ext">.{extension}</span>
+        <span className="file-name-text">{filename || DEFAULT_NOTE_TITLE}</span>
+        {extension && extension !== "md" && extension !== "txt" && (
+          <span className="file-name-ext">.{extension}</span>
+        )}
       </button>
     </div>
   );

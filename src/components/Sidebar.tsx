@@ -1,5 +1,10 @@
 import { Plus, Search, Trash2, X } from "lucide-react";
 import { groupNotesByDate } from "../utils/dateGroups";
+import {
+  DEFAULT_NOTE_TITLE,
+  extractPreviewSnippet,
+  noteFilename,
+} from "../utils/filename";
 import type { Note } from "../types/note";
 
 type SidebarProps = {
@@ -13,6 +18,27 @@ type SidebarProps = {
   onAdd: () => void;
   onDelete: (id: string) => void;
 };
+
+function formatNoteTimestamp(ts: number): string {
+  const date = new Date(ts);
+  const now = new Date();
+  const sameDay =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate();
+
+  if (sameDay) {
+    return date.toLocaleTimeString(undefined, {
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  }
+
+  return date.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
+}
 
 export function Sidebar({
   open,
@@ -52,7 +78,7 @@ export function Sidebar({
           <Search className="sidebar-search-icon" strokeWidth={1.75} />
           <input
             type="search"
-            placeholder="Search all notes..."
+            placeholder="Search notes..."
             value={searchQuery}
             onChange={e => onSearchChange(e.target.value)}
             className="sidebar-search-input"
@@ -114,11 +140,9 @@ function NoteItem({
   onDelete: (id: string) => void;
   highlight?: string;
 }) {
-  const preview = `${note.filename.trim() || "Untitled note"}.${note.extension}`;
-  const date = new Date(note.updatedAt).toLocaleTimeString(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const title = noteFilename(note) || DEFAULT_NOTE_TITLE;
+  const snippet = extractPreviewSnippet(note.content, title);
+  const timestamp = formatNoteTimestamp(note.updatedAt);
 
   return (
     <div className={`sidebar-note ${active ? "sidebar-note-active" : ""}`}>
@@ -127,14 +151,25 @@ function NoteItem({
         className="sidebar-note-btn"
         onClick={() => onSelect(note.id)}
       >
-        <span className="sidebar-note-title">
-          {highlight ? (
-            <HighlightedText text={preview} query={highlight} />
-          ) : (
-            preview
-          )}
-        </span>
-        <span className="sidebar-note-meta">{date}</span>
+        <div className="sidebar-note-row">
+          <span className="sidebar-note-title">
+            {highlight ? (
+              <HighlightedText text={title} query={highlight} />
+            ) : (
+              title
+            )}
+          </span>
+          <span className="sidebar-note-meta">{timestamp}</span>
+        </div>
+        {snippet && (
+          <span className="sidebar-note-snippet">
+            {highlight ? (
+              <HighlightedText text={snippet} query={highlight} />
+            ) : (
+              snippet
+            )}
+          </span>
+        )}
       </button>
       <button
         type="button"
@@ -144,6 +179,7 @@ function NoteItem({
           onDelete(note.id);
         }}
         aria-label="Delete note"
+        title="Delete note"
       >
         <Trash2 className="sidebar-icon-sm" strokeWidth={1.75} />
       </button>
